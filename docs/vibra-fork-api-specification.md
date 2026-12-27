@@ -196,6 +196,10 @@ reconnect-and-retry-once behavior.
 | `title` | string | Track title as returned by Shazam |
 | `artist` | string | Artist name (`subtitle` in raw Shazam JSON) |
 | `artwork_url` | string | Shazam/Apple Music cover art URL, or empty string if absent |
+| `album` | string | Album name. Omitted when Shazam gives none |
+| `apple_id` | string | Apple Music song id. Omitted when absent |
+| `offset_seconds` | number | Position in the track at which the submitted sample starts. Omitted when absent |
+| `time_skew` | number | Playback speed error as a fraction, e.g. `0.008` for 0.8% fast. Always sent together with `offset_seconds` |
 
 **Success response â€” no match:**
 

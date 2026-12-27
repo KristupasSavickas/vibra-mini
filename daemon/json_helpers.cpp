@@ -1,6 +1,7 @@
 #include "daemon/json_helpers.h"
 
 #include <cctype>
+#include <cmath>
 #include <limits>
 #include <sstream>
 
@@ -213,6 +214,87 @@ bool LooksLikeJsonObject(const std::string& json) {
 }
 #endif
 
+#ifdef VIBRA_HAVE_JSON_C
+std::string GetString(json_object* object, const char* field) {
+  json_object* value = nullptr;
+  if (!json_object_object_get_ex(object, field, &value) ||
+      json_object_get_type(value) != json_type_string) {
+    return "";
+  }
+  return json_object_get_string(value);
+}
+
+json_object* GetArray(json_object* object, const char* field) {
+  json_object* value = nullptr;
+  if (!json_object_object_get_ex(object, field, &value) ||
+      json_object_get_type(value) != json_type_array) {
+    return nullptr;
+  }
+  return value;
+}
+
+std::size_t ArrayLength(json_object* array) {
+  return array == nullptr ? 0 : json_object_array_length(array);
+}
+
+std::string FindAlbum(json_object* track) {
+  json_object* sections = GetArray(track, "sections");
+  for (std::size_t i = 0; i < ArrayLength(sections); ++i) {
+    json_object* metadata =
+        GetArray(json_object_array_get_idx(sections, i), "metadata");
+    for (std::size_t j = 0; j < ArrayLength(metadata); ++j) {
+      json_object* item = json_object_array_get_idx(metadata, j);
+      if (GetString(item, "title") == "Album") {
+        return GetString(item, "text");
+      }
+    }
+  }
+  return "";
+}
+
+std::string FindAppleId(json_object* track) {
+  json_object* hub = nullptr;
+  if (!json_object_object_get_ex(track, "hub", &hub)) {
+    return "";
+  }
+  json_object* actions = GetArray(hub, "actions");
+  for (std::size_t i = 0; i < ArrayLength(actions); ++i) {
+    json_object* action = json_object_array_get_idx(actions, i);
+    if (GetString(action, "type") == "applemusicplay") {
+      return GetString(action, "id");
+    }
+  }
+  return "";
+}
+
+bool GetNumber(json_object* object, const char* field, double* out) {
+  json_object* value = nullptr;
+  if (!json_object_object_get_ex(object, field, &value) ||
+      (json_object_get_type(value) != json_type_double &&
+       json_object_get_type(value) != json_type_int)) {
+    return false;
+  }
+  *out = json_object_get_double(value);
+  return std::isfinite(*out);
+}
+
+void ReadTiming(json_object* root, ShazamTrack* track) {
+  json_object* matches = GetArray(root, "matches");
+  if (ArrayLength(matches) == 0) {
+    return;
+  }
+  json_object* best = json_object_array_get_idx(matches, 0);
+  double offset = 0;
+  double skew = 0;
+  if (GetNumber(best, "offset", &offset) &&
+      GetNumber(best, "timeskew", &skew)) {
+    track->has_timing = true;
+    track->offset_seconds = offset;
+    track->time_skew = skew;
+  }
+}
+#endif
+
 }  // namespace
 
 std::string JsonEscape(const std::string& value) {
@@ -249,6 +331,16 @@ std::string BuildMatchedResponse(const ShazamTrack& track) {
   json += BuildJsonStringField("artist", track.artist);
   json += ",";
   json += BuildJsonStringField("artwork_url", track.artwork_url);
+  if (!track.album.empty()) {
+    json += "," + BuildJsonStringField("album", track.album);
+  }
+  if (!track.apple_id.empty()) {
+    json += "," + BuildJsonStringField("apple_id", track.apple_id);
+  }
+  if (track.has_timing) {
+    json += ",\"offset_seconds\":" + std::to_string(track.offset_seconds);
+    json += ",\"time_skew\":" + std::to_string(track.time_skew);
+  }
   json += "}";
   return json;
 }
@@ -399,7 +491,7 @@ ShazamParseResult ParseShazamResponse(const std::string& response) {
     return {ShazamParseStatus::kNoMatch, {}};
   }
 
-  ShazamTrack normalized;
+  ShazamTrack normalized = {};
   json_object* value = nullptr;
   if (json_object_object_get_ex(track, "title", &value) &&
       json_object_get_type(value) == json_type_string) {
@@ -418,6 +510,10 @@ ShazamParseResult ParseShazamResponse(const std::string& response) {
     normalized.artwork_url = json_object_get_string(value);
   }
 
+  normalized.album = FindAlbum(track);
+  normalized.apple_id = FindAppleId(track);
+  ReadTiming(root, &normalized);
+
   json_object_put(root);
   VIBRA_LOG(LogLevel::kDebug, "Shazam response normalized as match");
   return {ShazamParseStatus::kMatched, normalized};
@@ -431,7 +527,7 @@ ShazamParseResult ParseShazamResponse(const std::string& response) {
     return {ShazamParseStatus::kNoMatch, {}};
   }
 
-  ShazamTrack normalized;
+  ShazamTrack normalized = {};
   normalized.title = ExtractStringField(response, "title");
   normalized.artist = ExtractStringField(response, "subtitle");
   normalized.artwork_url = ExtractStringField(response, "coverart");

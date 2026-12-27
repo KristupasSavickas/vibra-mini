@@ -30,6 +30,11 @@ RecognitionResult MatchedResult(const ShazamTrack& track) {
   result.title = track.title;
   result.artist = track.artist;
   result.artwork_url = track.artwork_url;
+  result.album = track.album;
+  result.apple_id = track.apple_id;
+  result.has_timing = track.has_timing;
+  result.offset_seconds = track.offset_seconds;
+  result.time_skew = track.time_skew;
   return result;
 }
 
