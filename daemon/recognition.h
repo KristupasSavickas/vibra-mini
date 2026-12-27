@@ -17,6 +17,11 @@ struct RecognitionResult {
   std::string title;
   std::string artist;
   std::string artwork_url;
+  std::string album;
+  std::string apple_id;
+  bool has_timing = false;
+  double offset_seconds = 0;
+  double time_skew = 0;
   std::string error;
   int http_status = 0;
 };

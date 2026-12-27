@@ -27,7 +27,10 @@ std::string RecognitionResponseJson(const RecognitionResult& result) {
   if (!result.matched) {
     return BuildNoMatchResponse();
   }
-  return BuildMatchedResponse({result.title, result.artist, result.artwork_url});
+  return BuildMatchedResponse({result.title, result.artist, result.artwork_url,
+                               result.album, result.apple_id,
+                               result.has_timing, result.offset_seconds,
+                               result.time_skew});
 }
 
 }  // namespace

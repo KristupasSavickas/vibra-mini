@@ -23,6 +23,11 @@ struct ShazamTrack {
   std::string title;
   std::string artist;
   std::string artwork_url;
+  std::string album;
+  std::string apple_id;
+  bool has_timing;
+  double offset_seconds;
+  double time_skew;
 };
 
 enum class ShazamParseStatus {
